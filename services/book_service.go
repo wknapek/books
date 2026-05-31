@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"sync"
 
 	"library-api/models"
 	"library-api/services/iservices"
@@ -23,6 +24,7 @@ type BookService struct {
 	repo        BookRepository
 	authorsRepo AuthorRepository
 	svc         iservices.ServiceLocator
+	locks       sync.Map
 }
 
 // NewBookService wires the dependencies. authorsRepo is passed directly so
@@ -81,6 +83,9 @@ func (s *BookService) Update(ctx context.Context, body *models.BookBody) error {
 	if body == nil || body.Book == nil {
 		return models.NewHTTPError(http.StatusBadRequest, "book is required")
 	}
+	lock := s.lockForBook(body.Book.ID)
+	lock.Lock()
+	defer lock.Unlock()
 	existing, err := s.Get(ctx, &models.BookArgs{RequestCommons: models.RequestCommons{ID: body.Book.ID}})
 	if err != nil {
 		return err
@@ -159,8 +164,14 @@ func (s *BookService) validate(ctx context.Context, b *models.Book) error {
 			return err
 		}
 		b.RelAuthor.Type = "authors"
+		b.RelPublisher.Type = "publishers"
 	}
 	return nil
+}
+
+func (s *BookService) lockForBook(id int64) *sync.Mutex {
+	lock, _ := s.locks.LoadOrStore(id, &sync.Mutex{})
+	return lock.(*sync.Mutex)
 }
 
 var _ iservices.BookService = (*BookService)(nil)

@@ -20,9 +20,12 @@ import (
 //  2. Construction order is hairy when services reference each other; the
 //     setter pattern (NewLocator -> SetAuthor / SetBook) avoids the cycle.
 type Locator struct {
-	author iservices.AuthorService
-	book   iservices.BookService
+	author    iservices.AuthorService
+	book      iservices.BookService
+	publisher iservices.PublisherService
 }
+
+func (l *Locator) Publisher(ctx context.Context) iservices.PublisherService { return l.publisher }
 
 // NewLocator returns an empty locator. Callers register concrete services
 // onto it via the Set* methods. This mirrors the dependency-graph
@@ -40,6 +43,9 @@ func (l *Locator) Author(_ context.Context) iservices.AuthorService { return l.a
 
 // Book satisfies iservices.ServiceLocator.
 func (l *Locator) Book(_ context.Context) iservices.BookService { return l.book }
+
+// SetPublisher register a Publisher service
+func (l *Locator) SetPublisher(s iservices.PublisherService) { l.publisher = s }
 
 // Compile-time check that *Locator implements the umbrella interface.
 var _ iservices.ServiceLocator = (*Locator)(nil)

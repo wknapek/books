@@ -17,7 +17,8 @@ type Book struct {
 	// RelAuthor mirrors the deskapi convention: persisted as the FK column
 	// `authors_id`, surfaced in JSON as a Relationship. See models/meta.go
 	// for the same pattern on RelCreatedBy / RelUpdatedBy / RelDeletedBy.
-	RelAuthor *Relationship `json:"author,omitempty" db:"authors_id"`
+	RelAuthor    *Relationship `json:"author,omitempty" db:"authors_id"`
+	RelPublisher *Relationship `json:"publisher,omitempty" db:"publisher_id"`
 
 	Meta
 }
@@ -29,13 +30,14 @@ func (Book) IDField() string   { return "id" }
 // joins work correctly when the repository adds them.
 func (Book) FilterFieldMap() map[string]string {
 	return map[string]string{
-		"id":        "books.id",
-		"title":     "books.title",
-		"isbn":      "books.isbn",
-		"genre":     "books.genre",
-		"pageCount": "books.pageCount",
-		"author.id": "books.authors_id",
-		"state":     "books.state",
+		"id":          "books.id",
+		"title":       "books.title",
+		"isbn":        "books.isbn",
+		"genre":       "books.genre",
+		"pageCount":   "books.pageCount",
+		"author.id":   "books.authors_id",
+		"author.name": "authors.name",
+		"state":       "books.state",
 	}
 }
 
@@ -49,7 +51,8 @@ type BookArgs struct {
 	// AuthorID, if non-zero, scopes the list to one author. This is a
 	// convenience filter; the same effect is achievable via
 	// `?filter=[{"name":"author.id","op":"$eq","val":123}]`.
-	AuthorID int64 `json:"authorId" query:"authorId"`
+	AuthorID    int64 `json:"authorId" query:"authorId"`
+	PublisherID int64 `json:"publisherId,omitempty" query:"publisherId"`
 }
 
 type BookBody struct {

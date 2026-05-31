@@ -29,10 +29,12 @@ func (r *BookRepository) List(ctx context.Context, args *models.BookArgs) ([]*mo
 
 	order := buildOrderBy(&args.RequestCommons, models.Book{}.FilterFieldMap(), "books.id")
 
-	q := `SELECT id, title, isbn, pageCount, genre, authors_id, state,
-		createdAt, updatedAt, deletedAt,
-		createdBy_users_id, updatedBy_users_id, deletedBy_users_id
-		FROM books ` + where + ` ` + order + ` LIMIT ? OFFSET ?`
+	join := ` LEFT JOIN authors ON authors.id = books.authors_id `
+
+	q := `SELECT books.id, books.title, books.isbn, books.pageCount, books.genre, books.authors_id, books.publisher_id, books.state,
+		books.createdAt, books.updatedAt, books.deletedAt,
+		books.createdBy_users_id, books.updatedBy_users_id, books.deletedBy_users_id
+		FROM books ` + join + where + ` ` + order + ` LIMIT ? OFFSET ?`
 	rows, err := r.db.QueryContext(ctx, q, append(params, args.PageSize, args.Offset())...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("books list: %w", err)
@@ -42,7 +44,8 @@ func (r *BookRepository) List(ctx context.Context, args *models.BookArgs) ([]*mo
 	out := []*models.Book{}
 	for rows.Next() {
 		b := &models.Book{
-			RelAuthor: &models.Relationship{Type: "authors"},
+			RelAuthor:    &models.Relationship{Type: "authors"},
+			RelPublisher: &models.Relationship{Type: "publishers"},
 			Meta: models.Meta{
 				RelCreatedBy: &models.Relationship{Type: "users"},
 				RelUpdatedBy: &models.Relationship{Type: "users"},
@@ -51,7 +54,7 @@ func (r *BookRepository) List(ctx context.Context, args *models.BookArgs) ([]*mo
 		}
 		if err := rows.Scan(
 			&b.ID, &b.Title, &b.ISBN, &b.PageCount, &b.Genre,
-			b.RelAuthor, &b.State,
+			b.RelAuthor, b.RelPublisher, &b.State,
 			&b.CreatedAt, &b.UpdatedAt, &b.DeletedAt,
 			b.RelCreatedBy, b.RelUpdatedBy, b.RelDeletedBy,
 		); err != nil {
@@ -65,7 +68,7 @@ func (r *BookRepository) List(ctx context.Context, args *models.BookArgs) ([]*mo
 	}
 
 	var total int64
-	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM books `+where, params...).Scan(&total); err != nil {
+	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM books `+join+where, params...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("books count: %w", err)
 	}
 	return out, total, nil
@@ -74,11 +77,11 @@ func (r *BookRepository) List(ctx context.Context, args *models.BookArgs) ([]*mo
 func (r *BookRepository) Create(ctx context.Context, b *models.Book) error {
 	res, err := r.db.ExecContext(ctx,
 		`INSERT INTO books
-			(title, isbn, pageCount, genre, authors_id, state,
+			(title, isbn, pageCount, genre, authors_id, publisher_id, state,
 			 createdAt, updatedAt,
 			 createdBy_users_id, updatedBy_users_id)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		b.Title, b.ISBN, b.PageCount, b.Genre, b.RelAuthor, b.State,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?)`,
+		b.Title, b.ISBN, b.PageCount, b.Genre, b.RelAuthor, b.RelPublisher, b.State,
 		b.CreatedAt, b.UpdatedAt,
 		b.RelCreatedBy, b.RelUpdatedBy,
 	)
@@ -97,12 +100,12 @@ func (r *BookRepository) Update(ctx context.Context, b *models.Book) error {
 	_, err := r.db.ExecContext(ctx,
 		`UPDATE books SET
 			title = ?, isbn = ?, pageCount = ?, genre = ?,
-			authors_id = ?, state = ?,
+			authors_id = ?, publisher_id = ?, state = ?,
 			updatedAt = ?, deletedAt = ?,
 			updatedBy_users_id = ?, deletedBy_users_id = ?
 		 WHERE id = ?`,
 		b.Title, b.ISBN, b.PageCount, b.Genre,
-		b.RelAuthor, b.State,
+		b.RelAuthor, b.RelPublisher, b.State,
 		b.UpdatedAt, b.DeletedAt,
 		b.RelUpdatedBy, b.RelDeletedBy,
 		b.ID,
@@ -158,4 +161,3 @@ func clearBookEmptyRelationships(b *models.Book) {
 		b.RelDeletedBy = nil
 	}
 }
-

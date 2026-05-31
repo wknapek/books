@@ -31,9 +31,11 @@ func newTestServer(t *testing.T) *echo.Echo {
 
 	authorRepo := sqlite.NewAuthorRepository(db)
 	bookRepo := sqlite.NewBookRepository(db)
+	publisherRepo := sqlite.NewPublisherRepository(db)
 
 	loc := services.NewLocator()
 	loc.SetAuthor(services.NewAuthorService(authorRepo, loc))
+	loc.SetPublisher(services.NewPublisherService(publisherRepo, loc))
 	loc.SetBook(services.NewBookService(bookRepo, authorRepo, loc))
 
 	e := echo.New()
@@ -89,9 +91,26 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("expected RelCreatedBy=1, got %v", ab.Author.RelCreatedBy)
 	}
 
+	recPub := do(t, e, http.MethodPost, "/v1/publishers",
+		`{"publisher":{"name":"Znak","country":"PL"}}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create author: status %d body=%s", recPub.Code, recPub.Body.String())
+	}
+	var pb models.PublisherBody
+	if err := json.Unmarshal(recPub.Body.Bytes(), &pb); err != nil {
+		t.Fatalf("unmarshal publisher: %v", err)
+	}
+	if pb.Publisher.Id == 0 {
+		t.Fatalf("expected author id, got 0")
+	}
+	if pb.Publisher.RelCreatedBy.GetID() != 1 {
+		t.Fatalf("expected RelCreatedBy=1, got %v", pb.Publisher.RelCreatedBy)
+	}
+
 	bookJSON := `{"book":{"title":"Notes","pageCount":42,"genre":"essay","author":` +
-		jsonInt(ab.Author.ID) + `}}`
+		jsonInt(ab.Author.ID) + "," + `"publisher":` + jsonInt(pb.Publisher.Id) + `}}`
 	rec = do(t, e, http.MethodPost, "/v1/books", bookJSON)
+
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create book: status %d body=%s", rec.Code, rec.Body.String())
 	}
@@ -168,9 +187,25 @@ func TestFilter(t *testing.T) {
 	var ab models.AuthorBody
 	_ = json.Unmarshal(rec.Body.Bytes(), &ab)
 
+	recAda := do(t, e, http.MethodPost, "/v1/authors", `{"author":{"name":"Ada"}}`)
+	if recAda.Code != http.StatusCreated {
+		t.Fatalf("seed author: %d body=%s", recAda.Code, recAda.Body.String())
+	}
+	var abAda models.AuthorBody
+	_ = json.Unmarshal(recAda.Body.Bytes(), &abAda)
+
+	recPub := do(t, e, http.MethodPost, "/v1/publishers",
+		`{"publisher":{"name":"Znak","country":"PL"}}`)
+	if recPub.Code != http.StatusCreated {
+		t.Fatalf("create publisher: status %d body=%s", recPub.Code, recPub.Body.String())
+	}
+	var pu models.PublisherBody
+	_ = json.Unmarshal(recPub.Body.Bytes(), &pu)
+
 	for _, body := range []string{
-		`{"book":{"title":"Hello","genre":"fiction","author":` + jsonInt(ab.Author.ID) + `}}`,
-		`{"book":{"title":"World","genre":"non-fiction","author":` + jsonInt(ab.Author.ID) + `}}`,
+		`{"book":{"title":"Hello","genre":"fiction","author":` + jsonInt(ab.Author.ID) + `,` + `"publisher":` + jsonInt(pu.Publisher.Id) + `}}`,
+		`{"book":{"title":"World","genre":"non-fiction","author":` + jsonInt(ab.Author.ID) + `,` + `"publisher":` + jsonInt(pu.Publisher.Id) + `}}`,
+		`{"book":{"title":"Kubernetes","genre":"non-fiction","author":` + jsonInt(abAda.Author.ID) + `,` + `"publisher":` + jsonInt(pu.Publisher.Id) + `}}`,
 	} {
 		rec = do(t, e, http.MethodPost, "/v1/books", body)
 		if rec.Code != http.StatusCreated {
@@ -190,5 +225,19 @@ func TestFilter(t *testing.T) {
 	}
 	if len(bs.Books) != 1 || bs.Books[0].Title != "Hello" {
 		t.Fatalf("expected only the fiction book, got %+v", bs.Books)
+	}
+	// ?filter=[{"name":"author.name","op":"$like","val":"Ada%"}]
+
+	qFilterAuthor := `/v1/books?filter=` + url.QueryEscape(`[{"name":"author.name","op":"$like","val":"Ada%"}]`)
+	recAda = do(t, e, http.MethodGet, qFilterAuthor, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("filter list: %d body=%s", recAda.Code, recAda.Body.String())
+	}
+	var bsFilterAuthor models.BooksBody
+	if err := json.Unmarshal(recAda.Body.Bytes(), &bsFilterAuthor); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if len(bsFilterAuthor.Books) != 1 {
+		t.Fatalf("expected 1 book, got %+v", bsFilterAuthor.Books)
 	}
 }

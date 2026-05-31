@@ -62,6 +62,7 @@ func migrate(db *sql.DB) error {
 			pageCount          INTEGER NOT NULL DEFAULT 0,
 			genre              TEXT    NOT NULL DEFAULT '',
 			authors_id         INTEGER,
+			publisher_id         INTEGER,
 			state              TEXT    NOT NULL DEFAULT 'active',
 			createdAt          TIMESTAMP,
 			updatedAt          TIMESTAMP,
@@ -73,6 +74,19 @@ func migrate(db *sql.DB) error {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_books_state    ON books(state)`,
 		`CREATE INDEX IF NOT EXISTS idx_books_authors  ON books(authors_id)`,
+		`CREATE TABLE IF NOT EXISTS publishers (
+			id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+			name               TEXT    NOT NULL,
+			country            TEXT    NOT NULL DEFAULT '',
+			state              TEXT    NOT NULL DEFAULT 'active',
+			createdAt          TIMESTAMP,
+			updatedAt          TIMESTAMP,
+			deletedAt          TIMESTAMP,
+			createdBy_users_id INTEGER,
+			updatedBy_users_id INTEGER,
+			deletedBy_users_id INTEGER
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_books_publisher  ON books(publisher_id)`,
 	}
 	for _, s := range stmts {
 		if _, err := db.Exec(s); err != nil {

@@ -25,6 +25,49 @@ type AuthorService struct {
 	DeleteFn func(ctx context.Context, args *models.AuthorArgs) error
 }
 
+type PublisherService struct {
+	getFn    func(ctx context.Context, args *models.PublisherArgs) (*models.PublisherBody, error)
+	ListFn   func(ctx context.Context, args *models.PublisherArgs) (*models.PublishersBody, error)
+	CreateFn func(ctx context.Context, body *models.PublisherBody) error
+	UpdateFn func(ctx context.Context, body *models.PublisherBody) error
+	DeleteFn func(ctx context.Context, args *models.PublisherArgs) error
+}
+
+func (p PublisherService) Get(ctx context.Context, args *models.PublisherArgs) (*models.PublisherBody, error) {
+	if p.getFn == nil {
+		return &models.PublisherBody{Publisher: &models.Publisher{Id: args.ID, Name: "stub"}}, nil
+	}
+	return p.getFn(ctx, args)
+}
+
+func (p PublisherService) List(ctx context.Context, args *models.PublisherArgs) (*models.PublishersBody, error) {
+	if p.ListFn == nil {
+		return &models.PublishersBody{}, nil
+	}
+	return p.ListFn(ctx, args)
+}
+
+func (p PublisherService) Create(ctx context.Context, body *models.PublisherBody) error {
+	if p.CreateFn == nil {
+		return nil
+	}
+	return p.CreateFn(ctx, body)
+}
+
+func (p PublisherService) Update(ctx context.Context, body *models.PublisherBody) error {
+	if p.UpdateFn == nil {
+		return nil
+	}
+	return p.UpdateFn(ctx, body)
+}
+
+func (p PublisherService) Delete(ctx context.Context, args *models.PublisherArgs) error {
+	if p.DeleteFn == nil {
+		return nil
+	}
+	return p.DeleteFn(ctx, args)
+}
+
 func (m *AuthorService) Get(ctx context.Context, args *models.AuthorArgs) (*models.AuthorBody, error) {
 	if m.GetFn == nil {
 		return &models.AuthorBody{Author: &models.Author{ID: args.ID, Name: "stub"}}, nil
@@ -100,8 +143,16 @@ func (m *BookService) Delete(ctx context.Context, args *models.BookArgs) error {
 // assign whichever AuthorSvc/BookSvc behaviour they need, and pass it to
 // the system under test.
 type Locator struct {
-	AuthorSvc iservices.AuthorService
-	BookSvc   iservices.BookService
+	AuthorSvc    iservices.AuthorService
+	BookSvc      iservices.BookService
+	publisherSvc iservices.PublisherService
+}
+
+func (m *Locator) Publisher(ctx context.Context) iservices.PublisherService {
+	if m.publisherSvc == nil {
+		m.publisherSvc = &PublisherService{}
+	}
+	return m.publisherSvc
 }
 
 func (m *Locator) Author(_ context.Context) iservices.AuthorService {
